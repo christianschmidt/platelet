@@ -11,7 +11,7 @@ const TOOLS: str = r##"[
 {"name":"guide","description":"The whole language on one page: shapes, materials, kits, poses, effects. Read it once before you write a file. about: a style (forest, sunlit, plain) for its colors and paints, or a kit (folk, building, nature) for what it can do.","inputSchema":{"type":"object","properties":{"about":{"type":"string"}}}}
 ]"##
 
-pub fn serve() needs { std.sys.Stdio, std.sys.Fs, std.tasks.Tasks } {
+pub fn serve(more: [str]) needs { std.sys.Stdio, std.sys.Fs, std.tasks.Tasks } {
     let hold: Vec<u8> = []
     let from: u64 = 0
     loop {
@@ -23,7 +23,7 @@ pub fn serve() needs { std.sys.Stdio, std.sys.Fs, std.tasks.Tasks } {
             let line = std.bytes.to_str(all[from..e]) catch { _ => "" }
             from = e + 1
             if !line.trim().is_empty() {
-                let reply = answer(line)
+                let reply = answer(line, more)
                 if !reply.is_empty() { std.sys.Stdio.write_out("$reply\n") catch { _ => return } }
             }
             continue
@@ -44,7 +44,8 @@ pub fn serve() needs { std.sys.Stdio, std.sys.Fs, std.tasks.Tasks } {
 
 fn reply_to(id: str, result: str) -> str { "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}" }
 
-pub fn answer(line: str) -> str needs { std.sys.Fs, std.tasks.Tasks } {
+/// `more` are options for every call, from the command line of the server.
+pub fn answer(line: str, more: [str]) -> str needs { std.sys.Fs, std.tasks.Tasks } {
     let j = Json.read(line) catch { _ => return "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"this is not JSON\"}}" }
     let root = j.root()
     let .Some(at) = j.get(root, "id") else { return "" }
@@ -65,7 +66,7 @@ pub fn answer(line: str) -> str needs { std.sys.Fs, std.tasks.Tasks } {
         "tools/call" => {
             let name = j.word(params, "name") ?? ""
             let args = j.get(params, "arguments") ?? params
-            match try call_tool(j, name, args) {
+            match try call_tool(j, name, args, more) {
                 .Ok(a) => reply_to(id, content_of(a)),
                 .Err(e) => {
                     let place = if e.file.is_empty() { "" } else { "${e.file}:${e.line}: " }
@@ -88,7 +89,7 @@ fn content_of(a: Answer) -> str needs { std.sys.Fs } {
     out
 }
 
-fn call_tool(j: Json, name: str, args: u64) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+fn call_tool(j: Json, name: str, args: u64, more: [str]) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
     let list: Vec<str> = [name.clone()]
     if j.word(args, "name") is .Some(n) && name == "learn" { list.push(n) }
     for key in ["file", "about", "pictures"] {
@@ -103,5 +104,6 @@ fn call_tool(j: Json, name: str, args: u64) -> Answer needs { std.sys.Fs, std.ta
     for key in ["pose", "dir", "vary", "seeds", "zoom", "with", "like", "near", "to", "out"] {
         if j.word(args, key) is .Some(v) { if !v.is_empty() { list.push("--$key"); list.push(v) } }
     }
+    for w in more { list.push(w.clone()) }
     run(list)?
 }

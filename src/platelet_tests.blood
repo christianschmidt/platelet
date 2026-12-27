@@ -176,16 +176,18 @@ test "a style learned from pictures only has their colors" {
 
 test "an agent gets the picture inside the answer and can't write other files" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
-        let good = answer("{\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\"a.platelet\",\"text\":${json_quote(LAMP)}}}}")
+        let good = answer("{\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\"a.platelet\",\"text\":${json_quote(LAMP)}}}}", [])
         assert good.contains("\"id\":7")
         assert good.contains("\"image/png\",\"data\":\"iVBOR")
         assert !good.contains("\n")
-        let bad = answer("{\"id\":\"x\",\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\".bashrc\",\"text\":\"hi\"}}}")
+        let bad = answer("{\"id\":\"x\",\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\".bashrc\",\"text\":\"hi\"}}}", [])
         assert bad.contains("\"isError\":true")
         assert !is_there(".bashrc")
-        assert answer("{\"method\":\"notifications/initialized\"}").is_empty()
-        assert answer("nonsense").contains("-32700")
-        assert answer("{\"id\":1,\"method\":\"nope\"}").contains("-32601")
+        let small = answer("{\"id\":8,\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\"a.platelet\"}}}", ["--max-memory", "0.1M"])
+        assert small.contains("\"isError\":true") && small.contains("of memory and may use")
+        assert answer("{\"method\":\"notifications/initialized\"}", []).is_empty()
+        assert answer("nonsense", []).contains("-32700")
+        assert answer("{\"id\":1,\"method\":\"nope\"}", []).contains("-32601")
     }
 }
 

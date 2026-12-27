@@ -1517,6 +1517,10 @@ sin cos (degrees) abs min max mix(a, b, t) clamp floor round sqrt smooth noise u
 `finish soft|inked|relight` when it should differ from the style. `floats` for things in the air.
 `shadow no`. `use other` takes in another file. A new style: `platelet learn mygame art/*.png`.
 
+Memory grows with the size in pixels. Large sides are drawn one after another, and a scene that needs more
+than 4 GB is refused before it starts. `--max-memory 8G` allows more, `--max-memory 512M` less. When a picture
+is much larger than you meant, look for a size with a digit too many.
+
 ## Into the game
     platelet export lamp.platelet --to godot --out res/lamp      SpriteFrames, normal map, scene, script
     platelet export lamp.platelet --to atlas --out assets        one atlas: sheet, data sheet, atlas.json

@@ -148,6 +148,18 @@ jobs:
           PLATELET_FROM="file://$PWD/dist" sh install.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: platelet check examples/*.platelet
+      # One large side, and eight that must not be drawn all at once. Each took 1.9 GB before the light maps
+      # were made small, and takes about 500 MB since.
+      - name: Large scenes stay within 800 MB
+        if: runner.os == 'Linux'
+        run: |
+          for t in "1 20" "8 10"; do
+            set -- $t
+            printf 'style sunlit\nviews %s\npart b { ball at=(0, 0, %s) r=%s paint=stone }\n' "$1" "$2" "$2" > ball.platelet
+            /usr/bin/time -f %M -o peak platelet look ball.platelet --out ball.png
+            echo "$1 sides of a ball with radius $2: $(($(cat peak) / 1024)) MB"
+            [ "$(cat peak)" -lt 819200 ]
+          done
       - name: Draw
         run: |
           for f in examples/*.platelet; do platelet export "$f" --to png --out "drawn/$(basename "$f" .platelet)"; done

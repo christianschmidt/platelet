@@ -69,6 +69,10 @@ The style `sunlit` takes longer because of its light (see below). A look with al
 market or the wagon, 2 to 2.5 s for the watermill, and about 4 s for the ruin with its oak or for a gothic house.
 Detail comes before speed here: `--near PART` is the quick way to work on one part.
 
+Memory grows with the number of pixels. The houses in `examples` need up to 280 MB with all four sides, and a fortress
+of 2041 x 1537 pixels needs 2.5 GB. Platelet works out the need before it draws and refuses what is over 4 GB. On a server,
+set your own limit for every request: `platelet mcp --max-memory 1G`.
+
 ## How it works
 
 **Shapes are formulas, not triangles.** Every shape is a signed distance function: give it a point, and it says
