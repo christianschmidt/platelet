@@ -180,6 +180,13 @@ fn Scene.toward(s: Scene, b: Solid, p: V3) -> V3 {
     q
 }
 
+/// How high the lowest point of a body is: walks there from far below.
+fn Scene.lowest(s: Scene, b: Solid) -> f32 {
+    let p = s.toward(b, v3(b.mid.x, b.mid.y, b.mid.z - b.reach))
+    for _ in 0..6u32 { p = s.toward(b, v3(p.x, p.y, p.z - b.reach * 0.5)) }
+    p.z
+}
+
 fn root_of(up: [u64], i: u64) -> u64 {
     let j = i
     while up[j] != j { j = up[j] }
@@ -195,12 +202,8 @@ pub fn Scene.floating(s: Scene) -> Vec<Note> {
     let up: Vec<u64> = [i for i in 0..n + 1]
     let low: Vec<f32> = []
     for i in 0..n {
-        let b = s.solids[i]
-        // The lowest point: walk from far below.
-        let p = s.toward(b, v3(b.mid.x, b.mid.y, b.mid.z - b.reach))
-        for _ in 0..6u32 { p = s.toward(b, v3(p.x, p.y, p.z - b.reach * 0.5)) }
-        low.push(p.z)
-        if p.z < tol { up[i] = n }
+        low.push(s.lowest(s.solids[i]))
+        if low[i] < tol { up[i] = n }
     }
     for i in 0..n {
         for j in 0..i {

@@ -132,6 +132,30 @@ fn Scene.rope(s: Scene, b: Solid) -> Option<(V3, V3)> {
     if thick > 0.03 * s.style.person || long < thick * 16.0 || (top.z - low.z) < long * 0.96 { .None } else { .Some((top, low)) }
 }
 
+/// Whether what holds the upper end of a rope would stand on the ground without it. If not, the rope is a thin
+/// post that holds something up, like the poles under the roof of a cart. `load` has the rope and what hangs on it.
+fn Scene.holds_itself(s: Scene, top: V3, load: [u64], tol: f32) -> bool {
+    if s.floats { return true }
+    let seen: Vec<bool> = Vec.filled(s.solids.len(), false)
+    for x in load { seen[x] = true }
+    // Its other poles don't count either.
+    for j in 0..s.solids.len() {
+        let .Some(ends) = s.rope(s.solids[j]) else { continue }
+        let (_, low) = ends
+        for x in load { if s.dist(s.solids[x], low) < tol { seen[j] = true } }
+    }
+    let next: Vec<u64> = []
+    for j in 0..s.solids.len() { if !seen[j] && s.dist(s.solids[j], top) < tol { seen[j] = true; next.push(j) } }
+    let k: u64 = 0
+    while k < next.len() {
+        let i = next[k]
+        k += 1
+        if s.lowest(s.solids[i]) < tol { return true }
+        for j in 0..s.solids.len() { if !seen[j] && s.touches(i, j, tol) { seen[j] = true; next.push(j) } }
+    }
+    false
+}
+
 /// A rope and what hangs on it. None when it is no rope: a post, a bar or a line on a wall.
 fn Scene.load_of(s: Scene, i: u64) -> Option<Vec<u64>> {
     let .Some(ends) = s.rope(s.solids[i]) else { return .None }
@@ -163,6 +187,7 @@ fn Scene.load_of(s: Scene, i: u64) -> Option<Vec<u64>> {
             if !known && s.touches(j, n, tol) { out.push(n) }
         }
     }
+    if out.len() > 1 && !s.holds_itself(top, out, tol) { return .None }
     .Some(out)
 }
 

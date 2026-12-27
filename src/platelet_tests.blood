@@ -225,6 +225,23 @@ test "a rope that ends in a wheel is found, and so are things inside each other"
     }
 }
 
+test "thin poles that hold up a roof are no ropes" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        let cart = """
+            style forest
+            part cart { box on=(0, 0, .3) size=(.62, 1.3, .42) paint=wood }
+            part legs { mirror { rod from=(-.24, .5, 0) to=(-.24, .5, .32) r=.03 paint=wood } }
+            part poles { mirror { rod from=(.3, .64, .7) to=(.3, .64, 1.5) r=.022 paint=wood } }
+            part roof { box at=(0, 0, 1.52) size=(.95, 1.55, .05) paint=red }
+            """
+        put("cart.platelet", cart)
+        assert !say("check cart.platelet").contains("hangs on")
+        // With a post beside it that holds the roof, the same cart does hang there.
+        put("hung.platelet", "$cart\npart post { box on=(-.42, 0, 0) size=(.08, .08, 1.5) paint=wood }\n")
+        assert say("check hung.platelet").contains("what hangs on 'poles' (line 4) runs into 'legs' (line 3)")
+    }
+}
+
 test "light between a roof and its wall is found, and an overhang is fine" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
         // The wall was flatter than the roof, so the grass showed between them.
