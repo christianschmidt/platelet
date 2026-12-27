@@ -147,7 +147,7 @@ pub fn gif(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { O
     let sides: Vec<u32> = if o.all_sides { plan.sides() } else { [o.dir ?? plan.front()] }
     let takes: Vec<Take> = []
     for d in sides { for f in 0..n.to_u32() { takes.push(take(0, o, pose, f, d)) } }
-    let all = develop(files, takes)?
+    let all = develop(files, takes, o.most)?
     let every: Vec<u64> = [i for i in 0..all.len()]
     let (w, h) = widest(all, every)
     let zoom = if o.zoom > 0 { std.num.min(o.zoom, 12) } else { fit(w * std.num.min(sides.len(), 4).to_i32(), h, 720, 360, 6) }

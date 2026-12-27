@@ -1,0 +1,64 @@
+/// How much memory pictures take. It is known before any of them is drawn, so a large scene is drawn one
+/// side at a time, and one that is far too large ends with a message instead of taking the computer down.
+namespace platelet
+
+/// The bytes that a picture holds once it is done, and those that it needs on top while it is drawn.
+@derive(Copy)
+pub struct Need { on: Canvas, kept: u64, work: u64 }
+
+const MB: u64 = 1048576
+/// What one command may use when nobody says --max-memory.
+pub const MOST: u64 = 4096 * MB
+/// Pictures are drawn at the same time while they fit into this together. A larger one is drawn alone, which is
+/// hardly slower, because the light and the rows of a single picture already keep every core busy.
+const TOGETHER: u64 = 512 * MB
+
+fn Canvas.area(c: Canvas) -> u64 { c.w.to_u64() * c.h.to_u64() }
+
+/// The numbers are the sizes of what is stored for each pixel: 64 for a Px, 112 for a Cell4.
+pub fn Scene.need(s: Scene, layer: u32) -> Need needs { std.tasks.Tasks } {
+    let on = s.canvas(s.style.camera(), layer, 3)
+    if s.style.finish != .Relight { return Need { on, kept: on.area() * 72, work: on.area() * 120 } }
+    // The map of the sun also holds where every ray enters and leaves the body that is being drawn.
+    let maps = s.canvas(looking(s.style.sun.unit(), s.style.scale * SUN_FINE), layer, 2).area() * 12
+    for i in 0..SKY_LIGHTS { maps += s.canvas(looking(even_way(i, SKY_LIGHTS), s.style.scale * SKY_FINE), layer, 2).area() * 8 }
+    let round = on.w.to_u64() * std.num.min(on.h.to_u64(), ROUND.to_u64()) * 112
+    let samples = on.w.to_u64() * (BAND * FINE * FINE).to_u64() * 72 * std.tasks.Tasks.width()
+    Need { on, kept: on.area() * 116, work: maps + round + samples + on.area() * 16 }
+}
+
+/// A picture that is cut out for a game and let go before the next one: only its colors and its data stay.
+pub fn Need.passing(n: Need) -> Need { Need { on: n.on, kept: n.on.area() * 16, work: n.kept + n.work } }
+
+fn in_words(bytes: u64) -> str { if bytes < 1024 * MB { "${bytes / MB} MB" } else { "${fmt1(bytes.to_f64() / 1073741824.0)} GB" } }
+
+/// Which pictures are drawn at the same time. Refuses when they need more memory than they may have.
+pub fn groups_of(sizes: [Need], most: u64) -> Vec<Vec<u64>> fails { Oops } {
+    let out: Vec<Vec<u64>> = []
+    // Held by the groups before this one, held by this one, and needed while this one is drawn.
+    let before: u64 = 0
+    let held: u64 = 0
+    let now: u64 = 0
+    let peak: u64 = 0
+    let large: u64 = 0
+    for i in 0..sizes.len() {
+        let n = sizes[i]
+        if out.len() == 0 || now + n.kept + n.work > TOGETHER {
+            out.push([])
+            before += held
+            held = 0
+            now = 0
+        }
+        let last = out.len() - 1
+        out[last].push(i)
+        held += n.kept
+        now += n.kept + n.work
+        peak = std.num.max(peak, before + now)
+        if n.on.area() > sizes[large].on.area() { large = i }
+    }
+    if peak > most {
+        let c = sizes[large].on
+        fail wrong("this needs about ${in_words(peak)} of memory and may use ${in_words(most)}: ${if sizes.len() == 1 { "the picture has" } else { "${sizes.len()} pictures, the largest with" }} ${c.w}x${c.h} px. Is a size in the file too large? If not, allow more with --max-memory ${peak * 5 / 4 / (1024 * MB) + 1}G")
+    }
+    out
+}

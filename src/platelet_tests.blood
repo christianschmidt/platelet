@@ -14,7 +14,7 @@ fn say(words: str) -> str needs { std.sys.Fs, std.tasks.Tasks } {
 }
 
 fn pixels_of(text: str, dir: u32) -> Vec<u32> needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
-    one_shot(load_text("t.platelet", text)?.code, Take { file: 0, pose: "", frame: 0, dir, seed: 0, sets: [], label: "" }, NONE)?.shot.argb.clone()
+    one_shot(load_text("t.platelet", text)?.code, Take { file: 0, pose: "", frame: 0, dir, seed: 0, sets: [], label: "" }, MOST)?.shot.argb.clone()
 }
 
 test "every example of the guide can be drawn" {
@@ -87,7 +87,7 @@ test "the same file gives the same pixels, and a param changes them" {
 test "a style with a palette shows only its own colors" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
         let l = load_text("t.platelet", "style sunlit\nuse building\nhouse size=(4, 4) wall=lime top=tiles\ndoor side=front\nball at=(3, 0, .5) r=.4 paint=#ff00ff\n")?
-        let d = one_shot(l.code, Take { file: 0, pose: "", frame: 0, dir: 1, seed: 0, sets: [], label: "" }, NONE)?
+        let d = one_shot(l.code, Take { file: 0, pose: "", frame: 0, dir: 1, seed: 0, sets: [], label: "" }, MOST)?
         assert d.scene.style.palette.len() > 100
         let seen: Map<u32, bool> = Map.new()
         for c in d.scene.style.palette { seen.insert(c, true) }
@@ -98,7 +98,7 @@ test "a style with a palette shows only its own colors" {
 test "the ground gets a soft shadow and the light of lamps" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
         let l = load_text("t.platelet", "style sunlit\nbox on=0,0,0 size=(3, 3, 3) paint=boards\nlamp at=(2.2, 0, 1.5) power=10\n")?
-        let d = one_shot(l.code, Take { file: 0, pose: "", frame: 0, dir: 7, seed: 0, sets: [], label: "" }, NONE)?
+        let d = one_shot(l.code, Take { file: 0, pose: "", frame: 0, dir: 7, seed: 0, sets: [], label: "" }, MOST)?
         let cam = d.scene.style.camera()
         let ends: Vec<(f32, f32)> = []
         for p in [v3(1.7, 0.0, 0.0), v3(1.6, 7.5, 0.0)] {
@@ -257,7 +257,7 @@ test "a rock has ledges, and loose stones and grass lie at its foot in every sty
 
 /// A small scene in the style sunlit, seen so that its x, y and z are the ones of the world.
 fn shot_of(text: str) -> Done needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
-    one_shot(load_text("t.platelet", "style sunlit\naround space\nfloats\n$text")?.code, Take { file: 0, pose: "", frame: 0, dir: 7, seed: 0, sets: [], label: "" }, NONE)?
+    one_shot(load_text("t.platelet", "style sunlit\naround space\nfloats\n$text")?.code, Take { file: 0, pose: "", frame: 0, dir: 7, seed: 0, sets: [], label: "" }, MOST)?
 }
 
 /// The pixel that shows a point of the scene.

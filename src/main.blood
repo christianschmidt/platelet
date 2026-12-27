@@ -10,6 +10,7 @@ const HELP: str = r##"platelet draws pixel art from small text files.
           --near PART          one part, or a place like 12,-80, so close that every pixel counts
           --with OTHER         put another asset beside it
           --like PICTURE       beside a PNG or a folder from --to relight: what is different, where detail is missing
+          --max-memory 8G      for every command that draws. What needs more is refused before it starts (4G)
   platelet look A B C          a line-up on the same ground
   platelet gif FILE            an animation to show to somebody (--pose, --dir, --zoom)
   platelet check FILE...       only the defects, no picture
@@ -69,6 +70,14 @@ fn whole(text: str, of: str) -> u32 fails { Oops } {
     match try std.num.parse_f64(text) { .Ok(x) => x.max(0.0).to_u32(), .Err(_) => fail wrong("$of needs a number, not '$text'") }
 }
 
+/// A number of bytes from words like 512M and 2.5G.
+pub fn memory_of(text: str) -> u64 fails { Oops } {
+    let unit: f64 = if text.ends_with("G") { 1073741824.0 } else if text.ends_with("M") { 1048576.0 } else { 0.0 }
+    let x = if unit > 0.0 { std.num.parse_f64(text[0..text.len() - 1]) catch { _ => 0.0 } } else { 0.0 }
+    if x > 0.0 && x < 1000000.0 { return (x * unit).to_u64() }
+    fail wrong("--max-memory needs a size like 512M or 8G, not '$text'")
+}
+
 /// The two sides of name=value.
 fn sides_of(text: str, of: str) -> (str, str) fails { Oops } {
     let b: [u8] = text
@@ -84,7 +93,7 @@ fn read_options(args: [str]) -> Options needs { std.sys.Fs } fails { Oops } {
         i += 1
         if !a.starts_with("--") { o.files.push(a.clone()); continue }
         if a == "--alone" { o.alone = true; continue }
-        let known = "--pose --dir --seed --seeds --set --vary --with --like --out --to --zoom --style --kind --near --alone"
+        let known = "--pose --dir --seed --seeds --set --vary --with --like --out --to --zoom --style --kind --near --alone --max-memory"
         if !known.contains(a) { fail wrong("there is no option '$a'${near_word(a, known.split(" "))}") }
         if i >= args.len() { fail wrong("$a needs a value") }
         let v = args[i].clone()
@@ -113,6 +122,7 @@ fn read_options(args: [str]) -> Options needs { std.sys.Fs } fails { Oops } {
             "--to" => o.to = move v,
             "--style" => o.style = move v,
             "--near" => o.near = move v,
+            "--max-memory" => o.most = memory_of(v)?,
             _ => o.kind = move v,
         }
     }

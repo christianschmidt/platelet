@@ -129,26 +129,38 @@ fn film(path: str, o: Options, lantern: bool) -> Reel needs { std.sys.Fs, std.ta
     let takes = every_take(plan, o)
     let layers = plan.layers.len().to_u32()
     let many = plan.views > 1
-    let results = std.tasks.par_map_dynamic(takes, 1) { t => try film_one(files[0].code, t, name, layers, many, lantern) }
-    let reel = Reel { name: name.clone(), plan: move plan, cuts: [], entries: [], marks: [] }
-    for r in move results {
+    let sizes: Vec<Need> = []
+    let weighed = std.tasks.par_map_dynamic(takes, 1) { t => try size_of(files[0].code, t) }
+    for r in move weighed {
         match move r {
             .Err(e) => fail e,
-            .Ok(got) => {
-                let Shots { cuts, entries, marks } = move got
-                let base = reel.cuts.len()
-                for c in move cuts { reel.cuts.push(move c) }
-                for e in move entries {
-                    if e.body is .Some(i) { e.body = .Some(i + base) }
-                    if e.shadow is .Some(i) { e.shadow = .Some(i + base) }
-                    reel.entries.push(move e)
+            .Ok(n) => sizes.push(n.passing()),
+        }
+    }
+    let reel = Reel { name: name.clone(), plan: move plan, cuts: [], entries: [], marks: [] }
+    for g in groups_of(sizes, o.most)? {
+        let results = std.tasks.par_map_dynamic(g, 1) { i => try film_one(files[0].code, takes[i], name, layers, many, lantern) }
+        for r in move results {
+            match move r {
+                .Err(e) => fail e,
+                .Ok(got) => {
+                    let Shots { cuts, entries, marks } = move got
+                    let base = reel.cuts.len()
+                    for c in move cuts { reel.cuts.push(move c) }
+                    for e in move entries {
+                        if e.body is .Some(i) { e.body = .Some(i + base) }
+                        if e.shadow is .Some(i) { e.shadow = .Some(i + base) }
+                        reel.entries.push(move e)
+                    }
+                    reel.marks.push(move marks)
                 }
-                reel.marks.push(move marks)
             }
         }
     }
     reel
 }
+
+fn size_of(c: Code, t: Take) -> Need needs { std.tasks.Tasks } fails { Oops } { scene_of(c, t)?.need(NONE) }
 
 struct Shots { cuts: Vec<Cut>, entries: Vec<Entry>, marks: Vec<Mark> }
 
@@ -157,10 +169,13 @@ fn film_one(c: Code, t: Take, name: str, layers: u32, many: bool, lantern: bool)
     let tail = if t.pose.is_empty() { "" } else { "_${t.pose}_${t.frame}" }
     let side = if !many { "" } else if lantern { "_${lantern_side(t.dir)}" } else { "_${DIRS[t.dir.to_u64()]}" }
     let body: Option<Old> = .None
+    let scene = scene_of(c, t)?
+    let shot = scene.shoot(1)
+    let d = Done { scene: move scene, shot: move shot, dir: t.dir }
     for layer in 0..layers {
         // What a layer adds: the pixels that are different once it is there. Drawn over the body
         // they give the whole picture, with the right lines and without anything that is hidden.
-        let d = one_shot(c, t, 1 | 1u32 << layer)?
+        if layer > 0 { d.shot = d.scene.shoot(1 | 1u32 << layer) }
         let data = if lantern { d.lantern_data() } else { d.normals() }
         let color = d.shot.argb.clone()
         if body is .Some(old) {
@@ -517,7 +532,7 @@ fn export_relight(path: str, o: Options, out: str) -> str needs { std.sys.Fs, st
         // The turned ones are named after their angle.
         let turned = (8 - (dir + 1) % 8) % 8 * 45
         let name = if turned == 0 { base.clone() } else { "${base}_t$turned" }
-        let d = one_shot(l.code, take(0, o, o.pose, 0, dir), NONE)?
+        let d = one_shot(l.code, take(0, o, o.pose, 0, dir), o.most)?
         text.push(d.relight_folder(name, out)?)
     }
     text

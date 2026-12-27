@@ -7,23 +7,47 @@ pub struct Take { file: u64, pose: str, frame: u32, dir: u32, seed: u32, sets: V
 
 pub struct Done { scene: Scene, shot: Shot, dir: u32 }
 
-pub fn develop(files: [Loaded], takes: [Take]) -> Vec<Done> needs { std.tasks.Tasks } fails { Oops } {
-    let results = std.tasks.par_map_dynamic(takes, 1) { t =>
-        try one_shot(files[t.file].code, t, NONE)
-    }
-    let out: Vec<Done> = []
-    for r in move results {
+/// Draws pictures for a sheet. They are kept until it is done, without what only a game needs.
+pub fn develop(files: [Loaded], takes: [Take], most: u64) -> Vec<Done> needs { std.tasks.Tasks } fails { Oops } {
+    let scenes: Vec<Scene> = []
+    let built = std.tasks.par_map_dynamic(takes, 1) { t => try scene_of(files[t.file].code, t) }
+    for r in move built {
         match move r {
-            .Ok(d) => out.push(move d),
+            .Ok(s) => scenes.push(move s),
             .Err(e) => fail e,
         }
+    }
+    let sizes: Vec<Need> = [s.need(NONE) for s in scenes]
+    let groups = groups_of(sizes, most)?
+    let shots: Vec<Shot> = []
+    for g in groups {
+        let some = std.tasks.par_map_dynamic(g, 1) { i =>
+            let shot = scenes[i].shoot(NONE)
+            shot.sun = []
+            shot.polish = []
+            shot.floor = no_floor()
+            shot
+        }
+        for shot in move some { shots.push(move shot) }
+    }
+    shots.reverse()
+    let out: Vec<Done> = []
+    for scene in move scenes {
+        let shot = shots.pop() catch { _ => break }
+        out.push(Done { scene: move scene, shot: move shot, dir: takes[out.len()].dir })
     }
     out
 }
 
-pub fn one_shot(c: Code, t: Take, layer: u32) -> Done needs { std.tasks.Tasks } fails { Oops } {
-    let scene = build(c, Ask { pose: t.pose.clone(), frame: t.frame, dir: t.dir, seed: t.seed, sets: t.sets.clone() })?
-    let shot = scene.shoot(layer)
+fn scene_of(c: Code, t: Take) -> Scene fails { Oops } {
+    build(c, Ask { pose: t.pose.clone(), frame: t.frame, dir: t.dir, seed: t.seed, sets: t.sets.clone() })?
+}
+
+/// One picture with everything that is known about it.
+pub fn one_shot(c: Code, t: Take, most: u64) -> Done needs { std.tasks.Tasks } fails { Oops } {
+    let scene = scene_of(c, t)?
+    groups_of([scene.need(NONE)], most)?
+    let shot = scene.shoot(NONE)
     Done { scene: move scene, shot: move shot, dir: t.dir }
 }
 

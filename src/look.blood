@@ -24,6 +24,8 @@ pub struct Options {
     alone: bool = false,
     near: str = "",
     all_sides: bool = false,
+    /// Bytes of memory that the pictures may need.
+    most: u64 = MOST,
 }
 
 pub fn Options.new() -> Options { Options { files: [], vary: [], sets: [], with: [], like: [] } }
@@ -173,7 +175,7 @@ fn shoot_all(o: Options, path: str) -> Shoot needs { std.sys.Fs, std.tasks.Tasks
         takes.push(Take { file: files.len(), pose: "", frame: 0, dir: 7, seed: 0, sets: [], label: "" })
         files.push(load(w)?)
     }
-    v.all = develop(files, takes)?
+    v.all = develop(files, takes, o.most)?
     Shoot { v: move v, takes: move takes, fps: move fps, own, params: plan.params.clone(), style: plan.style.name.clone() }
 }
 
@@ -283,7 +285,7 @@ fn look_near(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails {
     let from = std.perf.now_ns()
     let files: Vec<Loaded> = [load(o.files[0])?]
     let plan = build(files[0].code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
-    let all = develop(files, [take(0, o, o.pose, 0, o.dir ?? plan.front())])?
+    let all = develop(files, [take(0, o, o.pose, 0, o.dir ?? plan.front())], o.most)?
     let d: view Done = all[0]
     let f: view Frame = d.shot.frame
     let w = f.w.to_i32()
@@ -406,7 +408,7 @@ fn look_many(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails {
         }
     }
     if takes.len() > 48 { fail wrong("that makes ${takes.len()} pictures. Ask for 48 or less") }
-    let all = develop(files, takes)?
+    let all = develop(files, takes, o.most)?
     let text = "${all.len()} pictures in ${ms_since(from)} ms\n"
     for i in 0..all.len() {
         let (l, u, r, d) = all[i].shot.bounds(false)

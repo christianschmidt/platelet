@@ -181,7 +181,7 @@ fn look_like(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails {
     let name = base_name(o.files[0])
     let l = load(o.files[0])?
     let plan = build(l.code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
-    let d = one_shot(l.code, take(0, o, o.pose, 0, o.dir ?? plan.front()), NONE)?
+    let d = one_shot(l.code, take(0, o, o.pose, 0, o.dir ?? plan.front()), o.most)?
     let mine = d.shot.keep(name)
     let me = mine.measure()
     let style: view Style = d.scene.style
