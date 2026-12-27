@@ -13,7 +13,16 @@ struct Bind { sym: u32, val: Val }
 
 struct Named { name: str, val: Val, line: u32, used: bool }
 
-struct Args { of: str, file: u32, line: u32, pos: Vec<Val>, named: Vec<Named> }
+struct Args {
+    of: str,
+    file: u32,
+    line: u32,
+    pos: Vec<Val>,
+    named: Vec<Named>,
+    /// A bare word after the first name=value, and how many of those stand before it: a command that has no line of its own.
+    next: str = "",
+    ahead: u64 = 0,
+}
 
 @derive(Copy)
 struct Key { letter: u8, ramp: u32, step: f32, glow: bool }
@@ -593,6 +602,7 @@ fn Make.args(mut m: Make, c: Code, at: u32) -> Args fails { Oops } {
             let val = m.eval(c, k.kids[0])?
             a.named.push(Named { name: k.text.clone(), val, line: k.line, used: false })
         } else {
+            if k.is == .Name && a.named.len() > 0 && a.next.is_empty() { a.next = k.text.clone(); a.ahead = a.named.len() }
             a.pos.push(m.eval(c, n.kids[i])?)
         }
     }
@@ -626,9 +636,17 @@ fn Args.take(mut a: Args, name: str) -> Option<Val> {
 }
 
 fn Args.done(a: Args, c: Code, known: str) fails { Oops } {
-    for n in a.named {
+    for i in 0..a.named.len() {
+        let n = a.named[i]
         if !n.used {
-            fail Oops { file: c.files[a.file.to_u64()].clone(), line: n.line, msg: "'${a.of}' has no '${n.name}'${near_word(n.name, known.split(" "))}. It knows: $known" }
+            let file = c.files[a.file.to_u64()].clone()
+            let real = false
+            for w in known.split(" ") { if w == n.name { real = true } }
+            // In a command of a kit the bare word was taken for its first value, and the named one is left over.
+            if !a.next.is_empty() && (i >= a.ahead || real) { fail Oops { file: move file, line: n.line, msg: "'${a.of}' and '${a.next}' stand on one line. Every command needs a line of its own" } }
+            for j in 0..i { if a.named[j].name == n.name { fail Oops { file: move file, line: n.line, msg: "'${a.of}' has '${n.name}' twice" } } }
+            if real { fail Oops { file: move file, line: n.line, msg: "'${a.of}' can't use '${n.name}' together with the rest of this line" } }
+            fail Oops { file: move file, line: n.line, msg: "'${a.of}' has no '${n.name}'${near_word(n.name, known.split(" "))}. It knows: $known" }
         }
     }
 }

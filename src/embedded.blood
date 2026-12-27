@@ -366,8 +366,14 @@ paint pane_of = glass color=coal base=2 size=(.16, .16, .16)
 const BUILT_4: str = r##"# Small things that stand around a house and tell who lives there. Everything is in metres and stands on `at`.
 #
 #   use clutter
-#   barrel at=(3, 2, 0)   crate at=(3.6, 2.2, 0) turn=20   sacks at=(2, 2.4, 0)   bench at=(0, 3, 0) turn=90
-#   bush at=(1, 3, 0) size=.8 bloom=red   pot at=(1, 2, 0)   logs at=(4, 0, 0)   ivy at=(0, 2.05, 0) turn=90 wide=1.4 high=3
+#   barrel at=(3, 2, 0)
+#   crate at=(3.6, 2.2, 0) turn=20
+#   sacks at=(2, 2.4, 0)
+#   bench at=(0, 3, 0) turn=90
+#   bush at=(1, 3, 0) size=.8 bloom=red
+#   pot at=(1, 2, 0)
+#   logs at=(4, 0, 0)
+#   ivy at=(0, 2.05, 0) turn=90 wide=1.4 high=3
 #
 # Put three or four in one group and leave the rest of the ground empty. A group at a corner looks best.
 
@@ -841,10 +847,16 @@ def folk_face(eyes, skin, beard, tiny) {
 const BUILT_6: str = r##"# Gothic parts for houses: pointed windows, gablets, pinnacles and needles.
 #
 #   use gothic
-#   place at=(0, 3, 0) turn=90 { lancet y=0 z=1 wide=.6 high=1.8   gablet y=0 z=3 half=.6 tall=1.4 }
+#   place at=(0, 3, 0) turn=90 {
+#     lancet y=0 z=1 wide=.6 high=1.8
+#     gablet y=0 z=3 half=.6 tall=1.4
+#   }
 #   Deep windows need a hole in the wall and glass behind it, from the same list of (y, z, wide, high):
 #   let front = [(-1, 1, .5, 1.8), (1, 1, .5, 1.8)]
-#   part walls { box on=0,0,0 size=(6, 4, 4) paint=darkwall   place at=(0, 2, 0) turn=90 { holes front } }
+#   part walls {
+#     box on=0,0,0 size=(6, 4, 4) paint=darkwall
+#     place at=(0, 2, 0) turn=90 { holes front }
+#   }
 #   place at=(0, 2, 0) turn=90 { glazed front }
 #   needle at=(2, 1, 8) r=.9 tall=5 roof=plumslate
 #

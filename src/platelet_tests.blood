@@ -457,6 +457,23 @@ test "export draws the side that --dir asks for" {
     }
 }
 
+test "two commands on one line are explained" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        for t in [
+            ("place at=(.2, 0, 0) { lancet y=-.7 z=1 wide=.5 high=1.2   lancet y=.7 z=1 wide=.5 high=1.2 }", "'lancet' and 'lancet' stand on one line"),
+            ("box on=0,0,0 size=1 paint=stone   ball at=0,0,2 r=.5 paint=stone", "'box' and 'ball' stand on one line"),
+            ("box on=0,0,0 size=1 size=2 paint=stone", "'box' has 'size' twice"),
+            ("box on=0,0,0 size=1 paint=stone wdth=3", "'box' has no 'wdth'"),
+        ] {
+            let (line, hint) = t
+            put("a.platelet", "style sunlit\nuse gothic\n$line\n")
+            let said = say("look a.platelet")
+            assert said.contains("a.platelet:3: ")
+            assert said.contains(hint)
+        }
+    }
+}
+
 test "a pattern finds the files that a shell would find" {
     assert fits("tent.platelet", "*.platelet") && fits("Tent.PLATELET", "t?nt.plate*") && fits("a.b.png", "*.png") && fits("x", "*x*")
     assert !fits("tent.png", "*.platelet") && !fits("tent", "tent?") && !fits("", "?")

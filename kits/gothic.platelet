@@ -1,10 +1,16 @@
 # Gothic parts for houses: pointed windows, gablets, pinnacles and needles.
 #
 #   use gothic
-#   place at=(0, 3, 0) turn=90 { lancet y=0 z=1 wide=.6 high=1.8   gablet y=0 z=3 half=.6 tall=1.4 }
+#   place at=(0, 3, 0) turn=90 {
+#     lancet y=0 z=1 wide=.6 high=1.8
+#     gablet y=0 z=3 half=.6 tall=1.4
+#   }
 #   Deep windows need a hole in the wall and glass behind it, from the same list of (y, z, wide, high):
 #   let front = [(-1, 1, .5, 1.8), (1, 1, .5, 1.8)]
-#   part walls { box on=0,0,0 size=(6, 4, 4) paint=darkwall   place at=(0, 2, 0) turn=90 { holes front } }
+#   part walls {
+#     box on=0,0,0 size=(6, 4, 4) paint=darkwall
+#     place at=(0, 2, 0) turn=90 { holes front }
+#   }
 #   place at=(0, 2, 0) turn=90 { glazed front }
 #   needle at=(2, 1, 8) r=.9 tall=5 roof=plumslate
 #
