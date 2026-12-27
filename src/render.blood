@@ -46,13 +46,46 @@ pub fn blank_px() -> Px {
 }
 
 pub fn Frame.new(w: u32, h: u32, ax: i32, ay: i32) -> Frame {
-    Frame { w, h, ax, ay, px: Vec.filled((w * h).to_u64(), blank_px()) }
+    Frame { w, h, ax, ay, px: Vec.filled(w.to_u64() * h.to_u64(), blank_px()) }
 }
 
 @inline
 pub fn Frame.at(f: Frame, x: i32, y: i32) -> Px {
     if x < 0 || y < 0 || x >= f.w.to_i32() || y >= f.h.to_i32() { return blank_px() }
     f.px[(y * f.w.to_i32() + x).to_u64()]
+}
+
+/// The size of a picture, and the pixel where the middle of the asset touches the ground.
+@derive(Copy)
+pub struct Canvas { w: u32, h: u32, ax: i32, ay: i32 }
+
+pub fn Canvas.frame(c: Canvas) -> Frame { Frame.new(c.w, c.h, c.ax, c.ay) }
+
+/// What bodies and leaves are drawn on: a whole picture, or only what light needs to know of one.
+trait Target {
+    fn canvas(t: Self) -> Canvas;
+    fn depth(t: Self, i: u64) -> f32;
+    /// A body covers pixel i.
+    fn hit(mut t: Self, i: u64, depth: f32, solid: u32, part: u32, p: V3);
+    /// A leaf covers pixel i.
+    fn leaf(mut t: Self, i: u64, px: Px);
+}
+
+impl Target for Frame {
+    @inline
+    fn canvas(t: Frame) -> Canvas { Canvas { w: t.w, h: t.h, ax: t.ax, ay: t.ay } }
+    @inline
+    fn depth(t: Frame, i: u64) -> f32 { t.px[i].depth }
+    @inline
+    fn hit(mut t: Frame, i: u64, depth: f32, solid: u32, part: u32, p: V3) {
+        t.px[i].depth = depth
+        t.px[i].solid = solid
+        t.px[i].part = part
+        t.px[i].flags = HIT
+        t.px[i].p = p
+    }
+    @inline
+    fn leaf(mut t: Frame, i: u64, px: Px) { t.px[i] = px }
 }
 
 /// A soft minimum, for shapes that melt together.
@@ -230,7 +263,7 @@ fn Scene.fat(s: Scene, b: Solid, cam: Camera) -> f32 {
 }
 
 /// The smallest canvas that everything fits on, with some room around it.
-pub fn Scene.canvas(s: Scene, cam: Camera, layer: u32, room: i32) -> Frame {
+pub fn Scene.canvas(s: Scene, cam: Camera, layer: u32, room: i32) -> Canvas {
     let x0: i32 = 1000000
     let y0: i32 = 1000000
     let x1: i32 = -1000000
@@ -265,8 +298,8 @@ pub fn Scene.canvas(s: Scene, cam: Camera, layer: u32, room: i32) -> Frame {
             y1 = std.num.max(y1, y + d.y + 1)
         }
     }
-    if x0 > x1 { return Frame.new(1, 1, 0, 0) }
-    Frame.new((x1 - x0 + 2 * room).to_u32(), (y1 - y0 + 2 * room).to_u32(), room - x0, room - y0)
+    if x0 > x1 { return Canvas { w: 1, h: 1, ax: 0, ay: 0 } }
+    Canvas { w: (x1 - x0 + 2 * room).to_u32(), h: (y1 - y0 + 2 * room).to_u32(), ax: room - x0, ay: room - y0 }
 }
 
 /// Half the size of the box around a shape, in its own space.
@@ -324,12 +357,13 @@ fn Gate.pass(g: Gate, u: f32, v: f32) -> (f32, f32) {
 }
 
 /// Finds the nearest body behind every pixel. Fills in depth, body and place.
-pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
+pub fn Scene.cast<T: Target>(s: Scene, mut f: T, cam: Camera, layer: u32) {
     let eps = 0.12 / cam.scale
     // The ground hides what is below it. Somebody who leans back stands on his heels, so he is left whole.
     let ground = !s.floats && s.lean == 0.0 && cam.toward.z > 0.05
-    let w = f.w.to_i32()
-    let h = f.h.to_i32()
+    let on = f.canvas()
+    let w = on.w.to_i32()
+    let h = on.h.to_i32()
     let gates: Vec<Gate> = []
     // Where the ray of every pixel enters and leaves those boxes.
     let starts: Vec<f32> = []
@@ -345,9 +379,9 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         if layer >> b.layer & 1 == 0 { continue }
         let fat = s.fat(b, cam)
         let k = (b.reach + fat) * cam.scale
-        let cx = f.ax.to_f32() + b.mid.dot(cam.right) * cam.scale
-        let cy = f.ay.to_f32() - b.mid.dot(cam.up) * cam.scale
-        if cy + k + 1.0 < 0.0 || cy - k - 1.0 > f.h.to_f32() || cx + k + 1.0 < 0.0 || cx - k - 1.0 > f.w.to_f32() { continue }
+        let cx = on.ax.to_f32() + b.mid.dot(cam.right) * cam.scale
+        let cy = on.ay.to_f32() - b.mid.dot(cam.up) * cam.scale
+        if cy + k + 1.0 < 0.0 || cy - k - 1.0 > on.h.to_f32() || cx + k + 1.0 < 0.0 || cx - k - 1.0 > on.w.to_f32() { continue }
         // Only the pixels inside the boxes around its shapes.
         gates.truncate(0)
         let left: f32 = 1000000.0
@@ -359,8 +393,8 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             if p.join != .Add { continue }
             let g = p.gate(cam, fat)
             let q = p.spot.s * p.spot.s * cam.scale
-            let mx = f.ax.to_f32() + p.spot.t.dot(cam.right) * cam.scale
-            let my = f.ay.to_f32() - p.spot.t.dot(cam.up) * cam.scale
+            let mx = on.ax.to_f32() + p.spot.t.dot(cam.right) * cam.scale
+            let my = on.ay.to_f32() - p.spot.t.dot(cam.up) * cam.scale
             let rx = (g.dx.x.abs() * g.half.x + g.dx.y.abs() * g.half.y + g.dx.z.abs() * g.half.z) * q
             let ry = (g.dy.x.abs() * g.half.x + g.dy.y.abs() * g.half.y + g.dy.z.abs() * g.half.z) * q
             g.left = mx - rx
@@ -389,9 +423,9 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             let gx0 = std.num.max((g.left - 0.5).floor().to_i32(), x0)
             let gx1 = std.num.min((g.right + 0.5).ceil().to_i32(), x1)
             for y in std.num.max((g.top - 0.5).floor().to_i32(), y0)..std.num.min((g.foot + 0.5).ceil().to_i32(), y1) {
-                let v = 0.0 - ((y - f.ay).to_f32() + 0.5) / cam.scale
+                let v = 0.0 - ((y - on.ay).to_f32() + 0.5) / cam.scale
                 for x in gx0..gx1 {
-                    let (a, z) = g.pass(((x - f.ax).to_f32() + 0.5) / cam.scale, v)
+                    let (a, z) = g.pass(((x - on.ax).to_f32() + 0.5) / cam.scale, v)
                     if a < z { continue }
                     let k = ((y - y0) * wide + x - x0).to_u64()
                     starts[k] = starts[k].max(a)
@@ -401,15 +435,15 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         }
         let y = y0
         while y < y1 {
-            let v = 0.0 - ((y - f.ay).to_f32() + 0.5) / cam.scale
+            let v = 0.0 - ((y - on.ay).to_f32() + 0.5) / cam.scale
             let x = x0
             while x < x1 {
-                let u = ((x - f.ax).to_f32() + 0.5) / cam.scale
+                let u = ((x - on.ax).to_f32() + 0.5) / cam.scale
                 let k = ((y - y0) * wide + x - x0).to_u64()
                 let start = starts[k]
                 let end = ends[k]
                 let i = (y * w + x).to_u64()
-                end = end.max(f.px[i].depth)
+                end = end.max(f.depth(i))
                 if start > end {
                     let base = cam.right.mul(u).add(cam.up.mul(v))
                     if ground { end = end.max((0.0 - base.z - 0.5 / cam.scale) / cam.toward.z) }
@@ -419,11 +453,7 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
                         let p = base.add(cam.toward.mul(d))
                         let gap = if plain { 0.0 } else { s.dist(b, p) - fat }
                         if gap < eps {
-                            f.px[i].depth = d
-                            f.px[i].solid = id.to_u32()
-                            f.px[i].part = b.part
-                            f.px[i].flags = HIT
-                            f.px[i].p = p
+                            f.hit(i, d, id.to_u32(), b.part, p)
                             break
                         }
                         d -= gap * 0.94
@@ -537,9 +567,10 @@ pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
 }
 
 /// Draws the clouds of leaves. Each leaf is one to five pixels in one tone.
-pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
-    let w = f.w.to_i32()
-    let h = f.h.to_i32()
+pub fn Scene.leaf_clouds<T: Target>(s: Scene, mut f: T, cam: Camera, layer: u32) {
+    let on = f.canvas()
+    let w = on.w.to_i32()
+    let h = on.h.to_i32()
     for t in s.tufts {
         if layer >> t.layer & 1 == 0 { continue }
         let paint = s.paints[t.paint.to_u64()]
@@ -548,8 +579,8 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             let p = t.spot.put(local)
             let n = t.spot.turn(out).unit()
             if p.z < 0.0 && !s.floats { continue }
-            let x = (f.ax.to_f32() + p.dot(cam.right) * cam.scale).floor().to_i32()
-            let y = (f.ay.to_f32() - p.dot(cam.up) * cam.scale).floor().to_i32()
+            let x = (on.ax.to_f32() + p.dot(cam.right) * cam.scale).floor().to_i32()
+            let y = (on.ay.to_f32() - p.dot(cam.up) * cam.scale).floor().to_i32()
             let d = p.dot(cam.toward)
             let light = s.form(n, 1.0)
             let deep = clampf(local.z / t.size.z.max(0.0001) * 0.5 + 0.5, 0.0, 1.0)
@@ -561,8 +592,8 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
                 let yy = y + oy
                 if xx < 0 || yy < 0 || xx >= w || yy >= h { continue }
                 let k = (yy * w + xx).to_u64()
-                if d > f.px[k].depth {
-                    f.px[k] = Px { depth: d, tone: tone + dt, ao: 0.4 + 0.6 * light, n, p, solid: NONE, part: t.part, ramp: paint.ramp, flags: HIT | LEAF | (if paint.glow { GLOW } else { 0 }), hue: v3(0.0, 0.0, 0.0) }
+                if d > f.depth(k) {
+                    f.leaf(k, Px { depth: d, tone: tone + dt, ao: 0.4 + 0.6 * light, n, p, solid: NONE, part: t.part, ramp: paint.ramp, flags: HIT | LEAF | (if paint.glow { GLOW } else { 0 }), hue: v3(0.0, 0.0, 0.0) })
                 }
             }
         }
@@ -606,30 +637,62 @@ pub fn Tuft.leaf_at(t: Tuft, i: u32) -> (V3, V3, f32) {
     }
 }
 
-/// What the sun sees. A point is in the shade when something stands in front of it there.
-pub struct SunMap { cam: Camera, frame: Frame }
+/// What a light sees. A point is in the shade when something stands in front of it there.
+/// A picture asks 65 of these at once, so they hold only what is read: how near things are, and for
+/// a light of the sky also which body it is. A whole Px here would take eight times the memory.
+pub struct LightMap { cam: Camera, on: Canvas, near: Vec<f32>, solids: Vec<u32> }
 
-pub fn Scene.sun_map(s: Scene, layer: u32) -> SunMap {
-    let to = s.style.sun.unit()
-    let right = v3(0.0, 0.0, 1.0).cross(to).unit()
-    let cam = Camera { toward: to, right, up: to.cross(right), scale: s.style.scale * 0.8 }
-    let frame = s.canvas(cam, layer, 2)
-    s.cast(mut frame, cam, layer)
-    s.leaf_clouds(mut frame, cam, layer)
-    SunMap { cam, frame: move frame }
+impl Target for LightMap {
+    @inline
+    fn canvas(t: LightMap) -> Canvas { t.on }
+    @inline
+    fn depth(t: LightMap, i: u64) -> f32 { t.near[i] }
+    @inline
+    fn hit(mut t: LightMap, i: u64, depth: f32, solid: u32, part: u32, p: V3) {
+        t.near[i] = depth
+        if t.solids.len() > 0 { t.solids[i] = solid }
+    }
+    @inline
+    fn leaf(mut t: LightMap, i: u64, px: Px) { t.hit(i, px.depth, NONE, px.part, px.p) }
 }
 
-/// True when the sun can't reach the point.
-pub fn SunMap.hides(m: SunMap, p: V3, room: f32) -> bool {
-    let x = (m.frame.ax.to_f32() + p.dot(m.cam.right) * m.cam.scale).floor().to_i32()
-    let y = (m.frame.ay.to_f32() - p.dot(m.cam.up) * m.cam.scale).floor().to_i32()
-    m.frame.at(x, y).depth > p.dot(m.cam.toward) + room
+/// An empty map. `named` when somebody will ask it which body is in the way.
+pub fn Scene.light_map(s: Scene, cam: Camera, layer: u32, named: bool) -> LightMap {
+    let on = s.canvas(cam, layer, 2)
+    let n = on.w.to_u64() * on.h.to_u64()
+    LightMap { cam, on, near: Vec.filled(n, FAR), solids: Vec.filled(if named { n } else { 0 }, NONE) }
+}
+
+/// The pixel of the map that a point falls on, or nothing beside the map.
+@inline
+pub fn LightMap.spot(m: LightMap, p: V3) -> Option<u64> {
+    let x = (m.on.ax.to_f32() + p.dot(m.cam.right) * m.cam.scale).floor().to_i32()
+    let y = (m.on.ay.to_f32() - p.dot(m.cam.up) * m.cam.scale).floor().to_i32()
+    if x < 0 || y < 0 || x >= m.on.w.to_i32() || y >= m.on.h.to_i32() { return .None }
+    .Some(y.to_u64() * m.on.w.to_u64() + x.to_u64())
+}
+
+pub fn Scene.sun_map(s: Scene, layer: u32) -> LightMap {
+    let to = s.style.sun.unit()
+    let right = v3(0.0, 0.0, 1.0).cross(to).unit()
+    let map = s.light_map(Camera { toward: to, right, up: to.cross(right), scale: s.style.scale * 0.8 }, layer, false)
+    let cam = map.cam
+    s.cast(mut map, cam, layer)
+    s.leaf_clouds(mut map, cam, layer)
+    map
+}
+
+/// True when the light can't reach the point.
+@inline
+pub fn LightMap.hides(m: LightMap, p: V3, room: f32) -> bool {
+    let .Some(i) = m.spot(p) else { return false }
+    m.near[i] > p.dot(m.cam.toward) + room
 }
 
 /// The shadow on the ground, as a picture of its own.
 pub struct Shade { w: u32, h: u32, ax: i32, ay: i32, on: Vec<bool> }
 
-pub fn Scene.ground_shadow(s: Scene, m: SunMap, cam: Camera) -> Shade {
+pub fn Scene.ground_shadow(s: Scene, m: LightMap, cam: Camera) -> Shade {
     let sun = m.cam.toward
     let x0: i32 = 100000
     let x1: i32 = -100000

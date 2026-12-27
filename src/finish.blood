@@ -41,7 +41,7 @@ pub fn Scene.shoot(s: Scene, layer: u32) -> Shot needs { std.tasks.Tasks } {
         s.color_in(mut shot)
         return shot
     }
-    let f = s.canvas(cam, layer, 3)
+    let f = s.canvas(cam, layer, 3).frame()
     s.cast(mut f, cam, layer)
     s.shade(mut f, cam, layer)
     s.leaf_clouds(mut f, cam, layer)
@@ -61,7 +61,7 @@ pub fn Scene.shoot(s: Scene, layer: u32) -> Shot needs { std.tasks.Tasks } {
 }
 
 /// Parts of a prop that its own roof or arm keeps out of the sun are one tone darker.
-fn Scene.dark_side(s: Scene, mut f: Frame, map: SunMap) {
+fn Scene.dark_side(s: Scene, mut f: Frame, map: LightMap) {
     let sun = map.cam.toward
     let room = 2.5 / s.style.scale
     for i in 0..f.px.len() {

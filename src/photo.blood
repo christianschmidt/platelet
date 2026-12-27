@@ -17,9 +17,9 @@ const BAND: i32 = 16
 struct Cell4 { px: Px, sun: V3, sky: V3, lamp: f32, polish: Polish }
 
 /// A sky light: where it is, and what it sees.
-struct SkyLight { to: V3, map: SunMap }
+struct SkyLight { to: V3, map: LightMap }
 
-struct Rig { around: Around, sun: SunMap, sky: Vec<SkyLight>, down: Vec<V3>, hues: Vec<V3>, near: Vec<Vec<u32>> }
+struct Rig { around: Around, sun: LightMap, sky: Vec<SkyLight>, down: Vec<V3>, hues: Vec<V3>, near: Vec<Vec<u32>> }
 
 /// The color of trodden ground, which throws light back up.
 const GROUND: V3 = V3 { x: 0.147, y: 0.117, z: 0.065 }
@@ -31,27 +31,25 @@ fn even_way(i: u64, n: u64) -> V3 {
     v3(cosd(turn).to_f32() * r, sind(turn).to_f32() * r, z)
 }
 
-fn Scene.seen_from(s: Scene, to: V3, scale: f32, layer: u32) -> SunMap {
+fn Scene.seen_from(s: Scene, to: V3, scale: f32, layer: u32, named: bool) -> LightMap {
     let help = if to.z > 0.99 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 0.0, 1.0) }
     let right = help.cross(to).unit()
-    let cam = Camera { toward: to, right, up: to.cross(right), scale }
-    let frame = s.canvas(cam, layer, 2)
-    s.cast(mut frame, cam, layer)
-    s.big_leaves(mut frame, cam, layer)
-    SunMap { cam, frame: move frame }
+    let map = s.light_map(Camera { toward: to, right, up: to.cross(right), scale }, layer, named)
+    let cam = map.cam
+    s.cast(mut map, cam, layer)
+    s.big_leaves(mut map, cam, layer)
+    map
 }
-
-fn Scene.no_map(s: Scene) -> SunMap { SunMap { cam: s.style.camera(), frame: Frame.new(1, 1, 0, 0) } }
 
 fn Scene.rig(s: Scene, layer: u32) -> Rig needs { std.tasks.Tasks } {
     let sun = s.style.sun.unit()
     let ways: Vec<V3> = [even_way(i, SKY_LIGHTS) for i in 0..SKY_LIGHTS]
     let jobs: Vec<u64> = [i for i in 0..SKY_LIGHTS + 1]
     let maps = std.tasks.par_map_dynamic(jobs, 1) { i =>
-        if i == 0 { s.seen_from(sun, s.style.scale * 2.0, layer) } else { s.seen_from(ways[i - 1], s.style.scale * 0.6, layer) }
+        if i == 0 { s.seen_from(sun, s.style.scale * 2.0, layer, false) } else { s.seen_from(ways[i - 1], s.style.scale * 0.6, layer, true) }
     }
     let sky: Vec<SkyLight> = []
-    let sun_map = s.no_map()
+    let sun_map = LightMap { cam: s.style.camera(), on: Canvas { w: 0, h: 0, ax: 0, ay: 0 }, near: [], solids: [] }
     let i: u64 = 0
     for m in move maps {
         if i == 0 { sun_map = move m } else { sky.push(SkyLight { to: ways[i - 1], map: move m }) }
@@ -163,16 +161,14 @@ fn Scene.gather(s: Scene, rig: Rig, p: V3, n: V3, ao: f32, turn: u64, leaf: bool
 const OPEN: u32 = 4294967294
 
 /// What stands between a point and this light.
-fn SunMap.blocker(m: SunMap, p: V3, room: f32) -> u32 {
-    let x = (m.frame.ax.to_f32() + p.dot(m.cam.right) * m.cam.scale).floor().to_i32()
-    let y = (m.frame.ay.to_f32() - p.dot(m.cam.up) * m.cam.scale).floor().to_i32()
-    let q = m.frame.at(x, y)
-    if q.depth > p.dot(m.cam.toward) + room { q.solid } else { OPEN }
+fn LightMap.blocker(m: LightMap, p: V3, room: f32) -> u32 {
+    let .Some(i) = m.spot(p) else { return OPEN }
+    if m.near[i] > p.dot(m.cam.toward) + room { m.solids[i] } else { OPEN }
 }
 
 /// The whole picture, drawn in bands so that every core has something to do.
 fn Scene.photograph(s: Scene, cam: Camera, layer: u32) -> Shot needs { std.tasks.Tasks } {
-    let f = s.canvas(cam, layer, 3)
+    let f = s.canvas(cam, layer, 3).frame()
     let rig = s.rig(layer)
     let shade = if s.shadow && !s.floats { s.ground_shadow(rig.sun, cam) } else { Shade { w: 0, h: 0, ax: 0, ay: 0, on: [] } }
     let floor = s.floor_light(rig, f, cam)
@@ -362,9 +358,10 @@ fn Scene.is_stained(s: Scene, p: Px) -> bool { p.solid != NONE && s.paints[s.pri
 const PANE_POWER: f32 = 1.1
 
 /// Real leaves, thin and turned every way. `leaf` is their size in pixels.
-fn Scene.big_leaves(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
-    let w = f.w.to_i32()
-    let h = f.h.to_i32()
+fn Scene.big_leaves<T: Target>(s: Scene, mut f: T, cam: Camera, layer: u32) {
+    let on = f.canvas()
+    let w = on.w.to_i32()
+    let h = on.h.to_i32()
     for t in s.tufts {
         if layer >> t.layer & 1 == 0 { continue }
         let paint = s.paints[t.paint.to_u64()]
@@ -376,8 +373,8 @@ fn Scene.big_leaves(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             let (local, out, r3, way) = s.leaf_spot(t, i)
             let p = t.spot.put(local)
             if p.z < 0.0 && !s.floats { continue }
-            let cx = f.ax.to_f32() + p.dot(cam.right) * cam.scale
-            let cy = f.ay.to_f32() - p.dot(cam.up) * cam.scale
+            let cx = on.ax.to_f32() + p.dot(cam.right) * cam.scale
+            let cy = on.ay.to_f32() - p.dot(cam.up) * cam.scale
             let r = size * cam.scale * 1.05 + 0.7
             if cx + r < 0.0 || cy + r < 0.0 || cx - r > w.to_f32() || cy - r > h.to_f32() { continue }
             let g = stir(stir(t.seed, i), 91)
@@ -414,8 +411,8 @@ fn Scene.big_leaves(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
                         let q = p.add(along.mul(u)).add(side.mul(v))
                         let d = q.dot(cam.toward)
                         let k = (y * w + x).to_u64()
-                        if d > f.px[k].depth {
-                            f.px[k] = Px { depth: d, tone, ao, n, p: q, solid: NONE, part: t.part, ramp: paint.ramp, flags: HIT | LEAF, hue }
+                        if d > f.depth(k) {
+                            f.leaf(k, Px { depth: d, tone, ao, n, p: q, solid: NONE, part: t.part, ramp: paint.ramp, flags: HIT | LEAF, hue })
                         }
                     }
                     x += 1
