@@ -5,7 +5,10 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
+    # A new version changes only these two, and is tested when its tag builds the release. A tag ignores this list.
+    paths-ignore: [package.blood, src/embedded.blood]
   pull_request:
+    paths-ignore: [package.blood, src/embedded.blood]
   workflow_dispatch:
     inputs:
       tag:
