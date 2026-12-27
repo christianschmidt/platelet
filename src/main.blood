@@ -14,7 +14,7 @@ const HELP: str = r##"platelet draws pixel art from small text files.
   platelet look A B C          a line-up on the same ground
   platelet gif FILE            an animation to show to somebody (--pose, --dir, --zoom)
   platelet check FILE...       only the defects, no picture
-  platelet export FILE --to godot|atlas|relight|png --out FOLDER
+  platelet export FILE --to godot|atlas|relight|png --out FOLDER       (--dir e for one side, --pose)
   platelet learn NAME PNG...   makes a style file from pictures of a game
   platelet new NAME            a file to start from (--style, --kind prop|person|building|tree|effect)
   platelet guide [NAME]        the whole language on one page, or one style or kit

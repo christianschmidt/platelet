@@ -104,11 +104,14 @@ fn Shade.cut(s: Shade, name: str) -> Option<Cut> {
 struct Entry { pose: str, frame: u32, dir: u32, layer: u32, body: Option<u64>, shadow: Option<u64> }
 
 /// Every picture of an asset: poses, frames, sides and layers.
-struct Reel { name: str, plan: Scene, cuts: Vec<Cut>, entries: Vec<Entry>, marks: Vec<Vec<Mark>> }
+struct Reel { name: str, plan: Scene, sides: Vec<u32>, cuts: Vec<Cut>, entries: Vec<Entry>, marks: Vec<Vec<Mark>> }
+
+/// All sides, or the one that --dir asks for.
+fn Options.sides(o: Options, plan: Scene) -> Vec<u32> { if o.dir is .Some(d) { [d] } else { plan.sides() } }
 
 fn every_take(plan: Scene, o: Options) -> Vec<Take> {
     let takes: Vec<Take> = []
-    let sides = plan.sides()
+    let sides = o.sides(plan)
     let poses: Vec<(str, u32)> = []
     for p in plan.poses { if o.pose.is_empty() || o.pose == p.name { poses.push((p.name.clone(), p.frames)) } }
     if poses.len() == 0 { poses.push(("", 1)) }
@@ -137,7 +140,8 @@ fn film(path: str, o: Options, lantern: bool) -> Reel needs { std.sys.Fs, std.ta
             .Ok(n) => sizes.push(n.passing()),
         }
     }
-    let reel = Reel { name: name.clone(), plan: move plan, cuts: [], entries: [], marks: [] }
+    let sides = o.sides(plan)
+    let reel = Reel { name: name.clone(), plan: move plan, sides: move sides, cuts: [], entries: [], marks: [] }
     for g in groups_of(sizes, o.most)? {
         let results = std.tasks.par_map_dynamic(g, 1) { i => try film_one(files[0].code, takes[i], name, layers, many, lantern) }
         for r in move results {
@@ -380,7 +384,7 @@ fn export_godot(r: Reel, out: str) -> str needs { std.sys.Fs } fails { Oops } {
     t.push("[resource]\nanimations = [")
     let first = true
     let shown: Vec<str> = []
-    let sides = r.plan.sides()
+    let sides = r.sides.view_of()
     let poses: Vec<Pose> = []
     for p in r.plan.poses { poses.push(Pose { name: p.name.clone(), frames: p.frames, fps: p.fps, loops: p.loops }) }
     if poses.len() == 0 { poses.push(Pose { name: "", frames: 1, fps: 1.0, loops: true }) }
@@ -527,7 +531,7 @@ fn export_relight(path: str, o: Options, out: str) -> str needs { std.sys.Fs, st
     if plan.style.finish != .Relight { fail wrong("the relight export needs: style sunlit") }
     let base = base_name(path)
     let text = ""
-    for dir in plan.sides() {
+    for dir in o.sides(plan) {
         // The turned ones are named after their angle.
         let turned = (8 - (dir + 1) % 8) % 8 * 45
         let name = if turned == 0 { base.clone() } else { "${base}_t$turned" }
