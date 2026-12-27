@@ -392,6 +392,44 @@ test "files that editors on Windows write can be read" {
     }
 }
 
+test "a scene that is far too large is refused before it is drawn" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        for style in ["forest", "sunlit"] {
+            for r in ["400", "100000000000"] {
+                put("huge.platelet", "style $style\nviews 1\npart b { ball at=(0, 0, $r) r=$r paint=stone }\n")
+                for words in ["look huge.platelet", "check huge.platelet", "gif huge.platelet --max-memory 1G", "export huge.platelet --to png --out x", "export huge.platelet --to godot --out x"] {
+                    let said = say(words)
+                    assert said.contains("of memory and may use") || (words.starts_with("gif") && said.contains("has no poses"))
+                }
+            }
+        }
+        put("ball.platelet", "style sunlit\nviews 1\npart b { ball at=(0, 0, 1) r=1 paint=stone }\n")
+        assert say("export ball.platelet --to relight --out x --max-memory 1M").contains("may use 1 MB: the picture has 5")
+        assert say("look ball.platelet --max-memory 0.5G").contains("sheet: ")
+        assert say("look ball.platelet --max-memory 5").contains("needs a size like 512M or 8G, not '5'")
+    }
+}
+
+test "small pictures are drawn together and large ones alone" {
+    let on = Canvas { w: 10, h: 10, ax: 0, ay: 0 }
+    let small = Need { on, kept: 10 * MB, work: 90 * MB }
+    let large = Need { on, kept: 200 * MB, work: 800 * MB }
+    let groups = groups_of([small, small, large, large, small, small, small, small, small, small], 4096 * MB)?
+    assert [g.len() for g in groups] == [2, 1, 1, 5, 1]
+    // Two of 1000 MB that are drawn after each other: the first one keeps its 200 MB.
+    assert groups_of([large, large], 1200 * MB)?.len() == 2
+    assert (groups_of([large, large], 1199 * MB) catch { _ => [] }).len() == 0
+}
+
+test "a sheet that is too large for a PNG is shrunk" {
+    let b = Board.new(5, 3, 0)
+    b.fill(0, 0, 2, 2, 16777215)
+    b.dot(4, 2, 255)
+    let half = b.shrunk(2)
+    assert half.w == 3 && half.h == 2
+    assert half.rgb == [16777215, 0, 0, 0, 0, 255]
+}
+
 test "a pattern finds the files that a shell would find" {
     assert fits("tent.platelet", "*.platelet") && fits("Tent.PLATELET", "t?nt.plate*") && fits("a.b.png", "*.png") && fits("x", "*x*")
     assert !fits("tent.png", "*.platelet") && !fits("tent", "tent?") && !fits("", "?")
