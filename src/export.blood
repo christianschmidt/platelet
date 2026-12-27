@@ -290,8 +290,7 @@ fn res_path(out: str) -> str needs { std.sys.Fs } {
     "res://$out"
 }
 
-const FIGURE: str = r##"class_name PlateletFigure
-extends Node2D
+const FIGURE: str = r##"extends Node2D
 ## A figure made by platelet. play("walk", "se") shows a pose from one side, on the body, its shadow
 ## and every layer of gear at once. face(velocity) picks the side for you.
 

@@ -430,6 +430,15 @@ test "a sheet that is too large for a PNG is shrunk" {
     assert half.rgb == [16777215, 0, 0, 0, 0, 255]
 }
 
+test "the script of a Godot export takes no global name, so every export can have its own" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        put("a.platelet", "style plain\nbox on=0,0,0 size=.4 paint=red\n")
+        let _ = say("export a.platelet --to godot --out sprites/a")
+        let script = read_text("sprites/a/platelet_figure.gd") ?? ""
+        assert script.contains("func play(") && !script.contains("class_name")
+    }
+}
+
 test "a pattern finds the files that a shell would find" {
     assert fits("tent.platelet", "*.platelet") && fits("Tent.PLATELET", "t?nt.plate*") && fits("a.b.png", "*.png") && fits("x", "*x*")
     assert !fits("tent.png", "*.platelet") && !fits("tent", "tent?") && !fits("", "?")
